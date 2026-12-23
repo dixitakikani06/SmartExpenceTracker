@@ -1,0 +1,85 @@
+### Expense Tracker API — run with the VS Code REST Client or Visual Studio.
+### 1. Send a code.  2. Put developmentCode into @code and verify.  3. Paste the tokens below. Never commit them.
+
+@host = http://localhost:5092
+@phone = +919876543210
+@code = 000000
+@accessToken = paste-access-token
+@refreshToken = paste-refresh-token
+
+### Health (no sign-in needed)
+GET {{host}}/health
+
+### Send a login code (creates the account the first time)
+POST {{host}}/api/v1/auth/send-otp
+Content-Type: application/json
+
+{ "phoneNumber": "{{phone}}" }
+
+### Swap the code for tokens
+POST {{host}}/api/v1/auth/verify-otp
+Content-Type: application/json
+
+{ "phoneNumber": "{{phone}}", "code": "{{code}}" }
+
+### New tokens (each refresh token works once)
+POST {{host}}/api/v1/auth/refresh-token
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### Sign out this device
+POST {{host}}/api/v1/auth/logout
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### My profile
+GET {{host}}/api/v1/users/profile
+Authorization: Bearer {{accessToken}}
+
+### Edit my profile
+PUT {{host}}/api/v1/users/profile
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "fullName": "Test User", "email": "test@example.com", "country": "India" }
+
+### Upload SMS
+POST {{host}}/api/v1/sms/batch
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "manual-test",
+  "messages": [
+    {
+      "sender": "AD-SBIUPI-S",
+      "body": "Dear UPI user A/C X1234 debited by 1450.5 on date 15Dec26 trf to DMART AVENUE Refno 634598765432. -SBI",
+      "receivedAt": "2026-12-15T10:15:00+05:30"
+    }
+  ]
+}
+
+### Monthly dashboard
+GET {{host}}/api/v1/dashboard/monthly?year=2026&month=12
+Authorization: Bearer {{accessToken}}
+
+### Last 6 months
+GET {{host}}/api/v1/dashboard/trend?months=6
+Authorization: Bearer {{accessToken}}
+
+### Transactions (filters: from, to, type, category, search, page, pageSize)
+GET {{host}}/api/v1/transactions?from=2026-12-01&to=2026-12-31&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+### Change a category (remembered for the merchant)
+PATCH {{host}}/api/v1/transactions/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "category": "Groceries", "applyToMerchant": true }
+
+### Category list
+GET {{host}}/api/v1/categories
+Authorization: Bearer {{accessToken}}
