@@ -25,6 +25,34 @@ class FakeServer {
   String? fullName;
   final loggedOut = <String>[];
 
+  /// Stored payments, as the API returns them. The second has no name yet.
+  final transactions = <Map<String, dynamic>>[
+    {
+      'id': 't1',
+      'amount': 450.0,
+      'type': 'Debit',
+      'channel': 'UPI',
+      'occurredAt': DateTime.now().toUtc().toIso8601String(),
+      'merchant': 'Swiggy',
+      'category': 'Food & Dining',
+      'bank': 'HDFC',
+    },
+    {
+      'id': 't2',
+      'amount': 800.0,
+      'type': 'Debit',
+      'channel': 'UPI',
+      'occurredAt': DateTime.now().toUtc().toIso8601String(),
+      'merchant': null,
+      'counterpartyVpa': 'ramesh@okaxis',
+      'category': 'Transfers',
+      'bank': 'HDFC',
+    },
+  ];
+
+  /// PATCH bodies received for transactions.
+  final edits = <Map<String, dynamic>>[];
+
   /// The access token stops working, as it does after 30 minutes.
   bool accessExpired = false;
 
@@ -57,10 +85,59 @@ class FakeServer {
     }
 
     if (accessExpired || r.headers['Authorization'] != 'Bearer access-$generation') return http.Response('', 401);
+
+    final now = DateTime.now();
+    switch (r.url.path) {
+      case '/api/v1/dashboard/monthly':
+        return _json({
+          'year': int.parse(r.url.queryParameters['year']!),
+          'month': int.parse(r.url.queryParameters['month']!),
+          'totalSpent': 1250.0,
+          'totalReceived': 5000.0,
+          'net': 3750.0,
+          'transactionCount': transactions.length,
+          'previousMonthSpent': 1000.0,
+          'spendByCategory': [
+            {'category': 'Food & Dining', 'amount': 450.0, 'count': 1, 'percent': 36.0},
+            {'category': 'Transfers', 'amount': 800.0, 'count': 1, 'percent': 64.0},
+          ],
+          'daily': [
+            {'date': _day(now), 'spent': 1250.0, 'received': 5000.0},
+          ],
+          'topMerchants': [
+            {'merchant': 'Swiggy', 'category': 'Food & Dining', 'amount': 450.0, 'count': 1},
+          ],
+          'recent': transactions,
+        });
+      case '/api/v1/dashboard/trend':
+        return _json([
+          for (var i = 5; i >= 0; i--)
+            {
+              'year': DateTime(now.year, now.month - i).year,
+              'month': DateTime(now.year, now.month - i).month,
+              'spent': 1000.0 + i * 100,
+              'received': 4000.0,
+            },
+        ]);
+      case '/api/v1/transactions':
+        return _json({'items': transactions, 'page': 1, 'pageSize': 30, 'totalCount': transactions.length});
+    }
+    if (r.method == 'PATCH' && r.url.path.startsWith('/api/v1/transactions/')) {
+      final txn = transactions.firstWhere((t) => r.url.path.endsWith('/${t['id']}'));
+      for (final key in ['merchant', 'category', 'note']) {
+        if (body[key] != null) txn[key] = body[key];
+      }
+      edits.add(body);
+      return _json({'transaction': txn, 'otherTransactionsUpdated': 0});
+    }
+
     if (r.url.path.endsWith('/biometric')) biometricEnabled = body['isEnabled'] as bool;
     if (r.method == 'PUT' && r.url.path == '/api/v1/users/profile') fullName = body['fullName'] as String;
     return _json(_user);
   }
+
+  static String _day(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   static http.Response _json(Object body) => http.Response(jsonEncode(body), 200);
   static http.Response _problem(int status, String detail) => http.Response(jsonEncode({'detail': detail}), status);

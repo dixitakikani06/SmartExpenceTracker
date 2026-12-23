@@ -1,17 +1,12 @@
 using ExpenseTracker.Core.Common;
 using ExpenseTracker.Core.Contracts;
 using ExpenseTracker.Core.Domain;
+using ExpenseTracker.Core.Services;
 using ExpenseTracker.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace ExpenseTracker.Infrastructure.Auth;
-
-public interface IAuthService
-{
-    Task<Result<SendOtpResponse>> SendOtpAsync(string phoneNumber, CancellationToken ct);
-    Task<Result<SignInResponse>> VerifyOtpAsync(string phoneNumber, string code, CancellationToken ct);
-}
 
 /// <summary>Sign-in by phone number. The first OTP request for a number creates its account.</summary>
 public sealed class AuthService(

@@ -64,3 +64,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Background upload of SMS that arrive while the app is closed (SmsUploadWorker.kt).
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+}

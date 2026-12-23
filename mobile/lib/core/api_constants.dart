@@ -14,7 +14,11 @@ class ApiConstants {
   // dev: this PC's IP on the local network. Check it with `ipconfig` if it changes.
   //   Test in the phone's browser: http://192.168.1.88:5092/health
   //   On the PC itself:            http://localhost:5092/health
-  static const String devBaseUrl = 'http://192.168.1.88:5092';
+  // Use another address without editing this file:
+  //   Emulator:   flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5092
+  //   USB cable:  adb reverse tcp:5092 tcp:5092
+  //               flutter run --dart-define=API_BASE_URL=http://localhost:5092
+  static const String devBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://192.168.1.88:5092');
   static const String prodBaseUrl = 'https://api.yourdomain.com';
 
   static String get baseUrl => switch (current) {

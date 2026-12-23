@@ -64,11 +64,13 @@ class ApiClient {
   /// Returns the updated transaction and how many other transactions of the same merchant changed too.
   Future<(TransactionModel, int)> updateTransaction(
     String id, {
+    String? merchant,
     String? category,
     String? note,
     bool applyToMerchant = true,
   }) async {
     final json = await _send('PATCH', ApiConstants.transaction(id), body: {
+      'merchant': ?merchant,
       'category': ?category,
       'note': ?note,
       'applyToMerchant': applyToMerchant,

@@ -1,6 +1,7 @@
 using ExpenseTracker.Core.Abstractions;
 using ExpenseTracker.Core.Categorization;
 using ExpenseTracker.Core.Parsing;
+using ExpenseTracker.Core.Services;
 using ExpenseTracker.Infrastructure.Auth;
 using ExpenseTracker.Infrastructure.Persistence;
 using ExpenseTracker.Infrastructure.Services;
@@ -19,6 +20,8 @@ public static class ServicesSetup
 
         services.AddSingleton<ITransactionSmsParser, RegexTransactionSmsParser>();
         services.AddSingleton<ITransactionCategorizer, RuleBasedCategorizer>();
+        services.AddScoped<IMerchantMemoryStore, MerchantMemoryStore>();
+        services.AddScoped<IDuplicateTransactionFinder, DuplicateTransactionFinder>();
         services.AddScoped<ISmsIngestionService, SmsIngestionService>();
         services.AddScoped<ITransactionService, TransactionService>();
         services.AddScoped<IDashboardService, DashboardService>();

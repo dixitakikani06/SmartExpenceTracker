@@ -4,19 +4,13 @@ using ExpenseTracker.Core.Abstractions;
 using ExpenseTracker.Core.Common;
 using ExpenseTracker.Core.Contracts;
 using ExpenseTracker.Core.Domain;
+using ExpenseTracker.Core.Services;
 using ExpenseTracker.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace ExpenseTracker.Infrastructure.Auth;
-
-public interface ISessionService
-{
-    Task<AuthTokensDto> StartAsync(User user, CancellationToken ct);
-    Task<Result<AuthTokensDto>> RefreshAsync(string refreshToken, CancellationToken ct);
-    Task EndAsync(string refreshToken, CancellationToken ct);
-}
 
 /// <summary>
 /// Signed-in devices. Refresh tokens are single-use: presenting a used one means it

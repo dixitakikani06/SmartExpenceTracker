@@ -1,14 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/http_transport.dart';
-import '../../widgets/busy_button.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/responsive.dart';
+import '../../ui/widgets/brand.dart';
+import '../../ui/widgets/buttons.dart';
+import '../../ui/widgets/otp_input.dart';
+import '../../ui/widgets/surfaces.dart';
 import 'auth_api.dart';
 import 'auth_controller.dart';
 
+/// Step 2 of sign-in (Figma "03 · Verify – OTP").
 class OtpForm extends StatefulWidget {
   const OtpForm({super.key, required this.phone, required this.sent, required this.onChangeNumber});
   final String phone;
@@ -50,6 +55,10 @@ class _OtpFormState extends State<OtpForm> {
     });
   }
 
+  /// "+919876543210" → "+91 98765 43210".
+  static String _pretty(String phone) =>
+      phone.startsWith('+91') && phone.length == 13 ? '+91 ${phone.substring(3, 8)} ${phone.substring(8)}' : phone;
+
   /// Runs [action] with the buttons disabled and shows its error, if any.
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
@@ -88,48 +97,90 @@ class _OtpFormState extends State<OtpForm> {
         _startCountdown(sent.resendAfter);
       });
 
+  String get _countdown => '00:${_resendIn.toString().padLeft(2, '0')}';
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Enter the code', style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 8),
-        Text('Sent by SMS to ${widget.phone}.'),
-        TextButton(
-          style: TextButton.styleFrom(padding: EdgeInsets.zero),
-          onPressed: _busy ? null : widget.onChangeNumber,
-          child: const Text('Change number'),
+    final short = MediaQuery.sizeOf(context).height < 640;
+
+    return ScrollWithFooter(
+      content: [
+        Row(
+          children: [
+            AppBackButton(onPressed: _busy ? null : widget.onChangeNumber),
+            const Spacer(),
+            const AppIconTile(size: 36),
+          ],
         ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _code,
-          autofocus: true,
-          enabled: !_busy,
-          keyboardType: TextInputType.number,
-          autofillHints: const [AutofillHints.oneTimeCode],
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(_length)],
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineMedium?.copyWith(letterSpacing: 12),
-          decoration: InputDecoration(
-            labelText: '6-digit code',
-            errorText: _error,
-            errorMaxLines: 3,
-            border: const OutlineInputBorder(),
+        SizedBox(height: short ? 20 : 36),
+        const Align(alignment: Alignment.centerLeft, child: IconBadge(Icons.sms_outlined)),
+        const SizedBox(height: 20),
+        PageHeading(
+          title: 'Verify your number',
+          subtitle: Text.rich(
+            TextSpan(
+              text: 'Enter the 6-digit code sent to\n',
+              children: [
+                TextSpan(
+                  text: _pretty(widget.phone),
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                ),
+              ],
+            ),
           ),
-          onChanged: (v) {
-            if (v.length == _length) _verify();
-          },
         ),
-        const SizedBox(height: 24),
-        BusyButton(label: 'Verify', busy: _busy, onPressed: _verify),
-        const SizedBox(height: 8),
-        Center(
+        Align(
+          alignment: Alignment.centerLeft,
           child: TextButton(
-            onPressed: _busy || _resendIn > 0 ? null : _resend,
-            child: Text(_resendIn > 0 ? 'Resend code in $_resendIn s' : 'Resend code'),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
+            onPressed: _busy ? null : widget.onChangeNumber,
+            child: const Text('Change number'),
           ),
+        ),
+        const SizedBox(height: 20),
+        OtpInput(
+          controller: _code,
+          length: _length,
+          enabled: !_busy,
+          hasError: _error != null,
+          onCompleted: (_) => _verify(),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _error!,
+            style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w500),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text('Didn’t get it?', style: TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+            TextButton(
+              onPressed: _busy || _resendIn > 0 ? null : _resend,
+              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+              child: Text(_resendIn > 0 ? 'Resend in $_countdown' : 'Resend code'),
+            ),
+          ],
+        ),
+      ],
+      footer: [
+        PrimaryButton(label: 'Verify & continue', busy: _busy, onPressed: _verify),
+        const SizedBox(height: 14),
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.schedule_rounded, size: 14, color: AppColors.textSecondary),
+            SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'We’ll fill the code in automatically when it arrives',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              ),
+            ),
+          ],
         ),
       ],
     );

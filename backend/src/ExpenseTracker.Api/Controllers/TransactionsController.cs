@@ -1,6 +1,6 @@
 using ExpenseTracker.Core.Contracts;
 using ExpenseTracker.Core.Domain;
-using ExpenseTracker.Infrastructure.Services;
+using ExpenseTracker.Core.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -19,7 +19,10 @@ public sealed class TransactionsController(ITransactionService transactions) : C
     public async Task<ActionResult<TransactionDto>> Get(Guid id, CancellationToken ct) =>
         await transactions.GetAsync(id, ct) is { } dto ? dto : NotFound();
 
-    /// <summary>Change a transaction's category or note. By default the category is remembered for the merchant.</summary>
+    /// <summary>
+    /// Change a transaction's title, category or note. By default the category, and the title of a
+    /// UPI ID, are remembered and applied to the merchant's other and future transactions.
+    /// </summary>
     [HttpPatch("{id:guid}")]
     public async Task<ActionResult<UpdateTransactionResult>> Update(Guid id, UpdateTransactionRequest request, CancellationToken ct)
     {

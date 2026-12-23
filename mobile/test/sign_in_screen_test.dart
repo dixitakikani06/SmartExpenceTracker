@@ -30,20 +30,20 @@ void main() {
     await tester.pump();
     expect(find.text('Enter a valid mobile number'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Mobile number'), '98765 43210');
+    await tester.enterText(find.byKey(const Key('phone')), '98765 43210');
     await tester.tap(find.text('Send code'));
     await settle();
-    expect(find.textContaining('+919876543210'), findsOneWidget);
-    expect(find.textContaining('Resend code in'), findsOneWidget);
+    expect(find.textContaining('+91 98765 43210', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Resend in'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '000000'); // submits by itself
+    await tester.enterText(find.byKey(const Key('otp')), '000000'); // submits by itself
     await settle();
     expect(find.text('Wrong code. 4 attempts left.'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 61));
     expect(find.text('Resend code'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '123456');
+    await tester.enterText(find.byKey(const Key('otp')), '123456');
     await settle();
     expect(app.auth.status, AuthStatus.signedIn);
 
