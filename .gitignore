@@ -1,11 +1,3 @@
-# Secrets for local development: copy appsettings.Development.example.json to appsettings.Development.json
-backend/src/ExpenseTracker.Api/appsettings.Development.json
-
-# Editor settings for this PC only
-.vscode/
-.idea/
-*.iml
-
 # OS files
 Thumbs.db
 .DS_Store
