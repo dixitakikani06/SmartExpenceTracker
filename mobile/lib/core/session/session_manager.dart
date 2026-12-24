@@ -45,7 +45,18 @@ class SessionManager {
     return _refreshing ??= _refresh(current).whenComplete(() => _refreshing = null);
   }
 
+  /// Tokens saved by someone else since [old] was read, adopted as the current ones.
+  Future<AuthTokens?> _newerSaved(AuthTokens old) async {
+    final saved = await _store.readTokens();
+    if (saved == null || saved.refresh == old.refresh || !identical(_tokens, old)) return null;
+    _tokens = saved;
+    return saved;
+  }
+
   Future<AuthTokens> _refresh(AuthTokens old) async {
+    // The background SMS upload (background_main.dart) shares the saved session and may
+    // have refreshed it already; the old refresh token would then be refused.
+    if (await _newerSaved(old) case final saved?) return saved;
     try {
       final response = await _transport.send(
         ApiRequest('POST', ApiConstants.refreshToken, json: {'refreshToken': old.refresh}),
@@ -57,6 +68,8 @@ class SessionManager {
       return fresh;
     } on ApiException catch (e) {
       if (e.isSessionOver && identical(_tokens, old)) {
+        // Refreshed elsewhere while this request was on its way.
+        if (await _newerSaved(old) case final saved?) return saved;
         await end();
         _expired.add(null);
       }

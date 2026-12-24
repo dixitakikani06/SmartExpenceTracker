@@ -1,16 +1,11 @@
 using ExpenseTracker.Core.Contracts;
 using ExpenseTracker.Core.Domain;
+using ExpenseTracker.Core.Services;
 using ExpenseTracker.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace ExpenseTracker.Infrastructure.Services;
-
-public interface IDashboardService
-{
-    Task<MonthlyDashboardDto> GetMonthAsync(int year, int month, CancellationToken ct);
-    Task<IReadOnlyList<MonthlyTrendDto>> GetTrendAsync(int months, CancellationToken ct);
-}
 
 /// <summary>
 /// Month boundaries are taken in the configured time zone (IST by default), so a

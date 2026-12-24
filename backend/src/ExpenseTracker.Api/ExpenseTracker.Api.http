@@ -78,7 +78,7 @@ PATCH {{host}}/api/v1/transactions/00000000-0000-0000-0000-000000000000
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
-{ "category": "Groceries", "applyToMerchant": true }
+{ "merchant": "Ramesh Tea Stall", "category": "Food & Dining", "applyToMerchant": true }
 
 ### Category list
 GET {{host}}/api/v1/categories

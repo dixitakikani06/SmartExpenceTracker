@@ -46,13 +46,20 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSi
 
 public sealed record UpdateTransactionRequest
 {
+    /// <summary>The transaction's title. Null or blank leaves it unchanged.</summary>
+    [StringLength(100)]
+    public string? Merchant { get; init; }
+
     [StringLength(50)]
     public string? Category { get; init; }
 
     [StringLength(500)]
     public string? Note { get; init; }
 
-    /// <summary>Remember this category for the merchant and re-categorize its other transactions.</summary>
+    /// <summary>
+    /// Remember the category (and, for a UPI ID, the name) for this merchant, and apply
+    /// them to its other transactions and to new SMS.
+    /// </summary>
     public bool ApplyToMerchant { get; init; } = true;
 }
 

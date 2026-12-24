@@ -44,6 +44,9 @@ class TransactionModel {
 
   String get displayName => merchant ?? counterpartyVpa ?? bank ?? 'Unknown';
 
+  /// The SMS did not name the other side; the user can give it a name.
+  bool get needsName => merchant == null || merchant!.trim().isEmpty;
+
   factory TransactionModel.fromJson(Map<String, dynamic> j) => TransactionModel(
         id: j['id'] as String,
         amount: _num(j['amount']),

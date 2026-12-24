@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ExpenseTracker.Core.Contracts;
 using ExpenseTracker.Core.Domain;
-using ExpenseTracker.Infrastructure.Services;
+using ExpenseTracker.Core.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

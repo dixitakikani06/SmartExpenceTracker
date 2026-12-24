@@ -5,10 +5,11 @@ import 'package:provider/provider.dart';
 
 import '../../core/http_transport.dart';
 import '../../core/session/session_models.dart';
+import '../../ui/app_colors.dart';
 import 'profile_api.dart';
 
-/// The user's photo, or their initial. Photos need the session, so they are
-/// fetched through the API client rather than by URL.
+/// The user's photo, or their initial on the brand gradient. Photos need the
+/// session, so they are fetched through the API client rather than by URL.
 class ProfileAvatar extends StatefulWidget {
   const ProfileAvatar(this.user, {super.key, this.radius = 24});
   final UserProfile user;
@@ -35,7 +36,10 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
 
   Future<void> _load() async {
     final version = widget.user.photoVersion;
-    if (version == null) return;
+    if (version == null) {
+      if (_photo != null) setState(() => _photo = null);
+      return;
+    }
     try {
       final bytes = await context.read<ProfileApi>().photo();
       if (mounted && version == widget.user.photoVersion) setState(() => _photo = bytes);
@@ -46,13 +50,25 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.user.fullName;
-    return CircleAvatar(
-      radius: widget.radius,
-      foregroundImage: _photo == null ? null : MemoryImage(_photo!),
-      child: name == null || name.isEmpty
-          ? Icon(Icons.person_outline, size: widget.radius)
-          : Text(name.characters.first.toUpperCase(), style: TextStyle(fontSize: widget.radius * 0.8)),
+    final r = widget.radius;
+    final name = widget.user.fullName?.trim();
+    return Container(
+      width: r * 2,
+      height: r * 2,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: AppColors.buttonGradient,
+        image: _photo == null ? null : DecorationImage(image: MemoryImage(_photo!), fit: BoxFit.cover),
+      ),
+      alignment: Alignment.center,
+      child: _photo != null
+          ? null
+          : name == null || name.isEmpty
+              ? Icon(Icons.person_outline_rounded, size: r, color: Colors.white)
+              : Text(
+                  name.characters.first.toUpperCase(),
+                  style: TextStyle(fontSize: r * 0.8, fontWeight: FontWeight.w800, color: Colors.white),
+                ),
     );
   }
 }

@@ -1,6 +1,7 @@
 using ExpenseTracker.Core.Abstractions;
 using ExpenseTracker.Core.Categorization;
 using ExpenseTracker.Core.Parsing;
+using ExpenseTracker.Core.Services;
 using ExpenseTracker.Infrastructure.Auth;
 using ExpenseTracker.Infrastructure.Persistence;
 using ExpenseTracker.Infrastructure.Services;
@@ -14,11 +15,15 @@ public static class ServicesSetup
 {
     public static IServiceCollection AddExpenseServices(this IServiceCollection services, IConfiguration config)
     {
-        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(config.GetConnectionString("Default")));
+        // Retry on dropped connections: Azure SQL serverless takes a few seconds to wake from auto-pause.
+        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(config.GetConnectionString("Default"),
+            sql => sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null)));
         services.AddOptions<ReportingOptions>().BindConfiguration(ReportingOptions.Section);
 
         services.AddSingleton<ITransactionSmsParser, RegexTransactionSmsParser>();
         services.AddSingleton<ITransactionCategorizer, RuleBasedCategorizer>();
+        services.AddScoped<IMerchantMemoryStore, MerchantMemoryStore>();
+        services.AddScoped<IDuplicateTransactionFinder, DuplicateTransactionFinder>();
         services.AddScoped<ISmsIngestionService, SmsIngestionService>();
         services.AddScoped<ITransactionService, TransactionService>();
         services.AddScoped<IDashboardService, DashboardService>();

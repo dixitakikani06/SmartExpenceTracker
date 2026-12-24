@@ -4,19 +4,13 @@ using ExpenseTracker.Core.Abstractions;
 using ExpenseTracker.Core.Common;
 using ExpenseTracker.Core.Contracts;
 using ExpenseTracker.Core.Domain;
+using ExpenseTracker.Core.Services;
 using ExpenseTracker.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace ExpenseTracker.Infrastructure.Auth;
-
-public interface ISessionService
-{
-    Task<AuthTokensDto> StartAsync(User user, CancellationToken ct);
-    Task<Result<AuthTokensDto>> RefreshAsync(string refreshToken, CancellationToken ct);
-    Task EndAsync(string refreshToken, CancellationToken ct);
-}
 
 /// <summary>
 /// Signed-in devices. Refresh tokens are single-use: presenting a used one means it
@@ -57,18 +51,23 @@ public sealed class SessionService(
         }
 
         // The old token is used up and the new one saved together, or neither.
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var claimed = await db.RefreshTokens
-            .Where(t => t.Id == token.Id && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
-        if (claimed == 0)
+        // Run through the execution strategy so the whole transaction is retried if the database drops the connection.
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async Task<Result<AuthTokensDto>> () =>
         {
-            return SessionOver;
-        }
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var claimed = await db.RefreshTokens
+                .Where(t => t.Id == token.Id && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
+            if (claimed == 0)
+            {
+                return SessionOver;
+            }
 
-        var tokens = await IssueAsync(user, token.FamilyId, ct);
-        await tx.CommitAsync(ct);
-        return tokens;
+            var tokens = await IssueAsync(user, token.FamilyId, ct);
+            await tx.CommitAsync(ct);
+            return tokens;
+        });
     }
 
     public async Task EndAsync(string refreshToken, CancellationToken ct)

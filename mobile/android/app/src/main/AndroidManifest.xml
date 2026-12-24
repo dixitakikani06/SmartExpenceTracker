@@ -1,11 +1,12 @@
-﻿<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Read bank / UPI SMS from the inbox. Used only by this app's own sync. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Read bank / UPI SMS from the inbox, and hear new ones as they arrive. Used only by this app's own sync. -->
     <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
-        android:label="Expense Tracker"
+        android:label="Smart Expense"
         android:allowBackup="false"
         android:usesCleartextTraffic="${allowHttp}"
         android:name="${applicationName}"
@@ -32,6 +33,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- New bank SMS are recorded at once, even when the app is closed (SmsReceiver.kt). -->
+        <receiver
+            android:name=".SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

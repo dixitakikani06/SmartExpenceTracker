@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/format.dart';
 import '../../core/http_transport.dart';
-import '../../widgets/busy_button.dart';
+import '../../core/settings_store.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/responsive.dart';
+import '../../ui/widgets/surfaces.dart';
 import '../auth/auth_controller.dart';
+import '../dashboard/dashboard_controller.dart';
+import 'edit_profile_screen.dart';
 import 'profile_avatar.dart';
 
+/// Profile tab (Figma "08 · Profile"): account, security, SMS sync and sign out.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -16,11 +21,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _form = GlobalKey<FormState>();
   late final AuthController _auth = context.read<AuthController>();
-  late final _name = TextEditingController(text: _auth.user?.fullName ?? '');
-  late final _email = TextEditingController(text: _auth.user?.email ?? '');
-  late final _country = TextEditingController(text: _auth.user?.country ?? '');
   bool _busy = false;
   bool _canUseBiometrics = false;
 
@@ -32,145 +33,234 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _name.dispose();
-    _email.dispose();
-    _country.dispose();
-    super.dispose();
-  }
+  void _show(String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 
-  /// Runs [action] with the page disabled, then shows the message it returns or its error.
-  Future<void> _run(Future<String?> Function() action) async {
+  Future<void> _setBiometric(bool on) async {
     if (_busy) return;
     setState(() => _busy = true);
-    String? message;
+    String message;
     try {
-      message = await action();
+      message = await _auth.setBiometric(on) ??
+          (on ? 'Fingerprint or face unlock is on.' : 'Fingerprint or face unlock is off.');
     } on ApiException catch (e) {
       message = e.message;
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    if (message != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    _show(message);
   }
 
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    String? orNull(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
-    await _run(() async {
-      await _auth.updateProfile(fullName: _name.text.trim(), email: orNull(_email), country: orNull(_country));
-      return 'Profile saved.';
-    });
+  Future<void> _reread(int lookbackDays) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Read SMS again?'),
+        content: Text(
+          'The next sync reads the last ${_range(lookbackDays)} again. '
+          'Payments already saved are skipped, so nothing is counted twice.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Read again')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await context.read<SyncProgress>().reset();
+    if (!mounted) return;
+    _show(await context.read<DashboardController>().syncSms());
   }
-
-  Future<void> _changePhoto() => _run(() async {
-        final XFile? picked;
-        try {
-          picked = await ImagePicker().pickImage(
-            source: ImageSource.gallery,
-            maxWidth: 1024,
-            maxHeight: 1024,
-            imageQuality: 85,
-          );
-        } on PlatformException {
-          return 'Could not open your photos.';
-        }
-        if (picked == null) return null;
-        await _auth.uploadPhoto(await picked.readAsBytes());
-        return 'Photo updated.';
-      });
-
-  Future<void> _setBiometric(bool on) => _run(() async =>
-      await _auth.setBiometric(on) ?? (on ? 'Fingerprint or face unlock is on.' : 'Fingerprint or face unlock is off.'));
 
   Future<void> _signOut() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sign out?'),
-        content: const Text('Your expenses stay saved. You will need a new code to sign in again.'),
+        content: const Text('Your payments stay saved. You will need a new code to sign in again.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Sign out')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sign out'),
+          ),
         ],
       ),
     );
     if (ok == true) await _auth.signOut();
   }
 
+  static String _range(int days) => switch (days) {
+        30 => '30 days',
+        90 => '3 months',
+        180 => '6 months',
+        _ => '1 year',
+      };
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
+    final settings = context.watch<SettingsStore>();
+    final dashboard = context.watch<DashboardController>();
     final user = auth.user;
     if (user == null) return const SizedBox.shrink(); // signing out
 
+    final lastRun = dashboard.lastSyncedAt;
+    final pad = Breakpoints.horizontalPadding(MediaQuery.sizeOf(context).width);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: Form(
-        key: _form,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Center(child: ProfileAvatar(user, radius: 44)),
-            Center(child: TextButton(onPressed: _busy ? null : _changePhoto, child: const Text('Change photo'))),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _name,
-              maxLength: 100,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Full name', border: OutlineInputBorder(), counterText: ''),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your name' : null,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _email,
-              maxLength: 254,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Email (optional)', border: OutlineInputBorder(), counterText: ''),
-              validator: (v) {
-                final s = v?.trim() ?? '';
-                return s.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+$').hasMatch(s) ? null : 'Enter a valid email';
-              },
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _country,
-              maxLength: 60,
-              decoration: const InputDecoration(labelText: 'Country (optional)', border: OutlineInputBorder(), counterText: ''),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              initialValue: user.phoneNumber,
-              enabled: false,
-              decoration: const InputDecoration(
-                labelText: 'Mobile number',
-                helperText: 'You sign in with this number, so it cannot be changed here',
-                border: OutlineInputBorder(),
+      body: DecoratedPage(
+        child: SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(pad, 16, pad, 32),
+            children: [
+              MaxWidth(
+                maxWidth: 640,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Profile', style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 16),
+                    AppCard(
+                      onTap: () => Navigator.of(context)
+                          .push(MaterialPageRoute<void>(builder: (_) => const EditProfileScreen())),
+                      child: Row(
+                        children: [
+                          ProfileAvatar(user, radius: 30),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  user.fullName ?? 'Add your name',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  user.email == null ? user.phoneNumber : '${user.phoneNumber} · ${user.email}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.edit_outlined, size: 20, color: AppColors.primary),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    const SectionHeader('Security'),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const _RowIcon(Icons.fingerprint_rounded),
+                        title: const Text('Fingerprint or face unlock', style: _title),
+                        subtitle: Text(
+                          _canUseBiometrics || auth.biometricOn
+                              ? 'Asked each time you open the app'
+                              : 'Set up a fingerprint or face in your phone settings first',
+                          style: _subtitle,
+                        ),
+                        value: auth.biometricOn,
+                        onChanged: _busy || !(_canUseBiometrics || auth.biometricOn) ? null : _setBiometric,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    const SectionHeader('SMS sync'),
+                    AppCard(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const _RowIcon(Icons.bolt_rounded),
+                            title: Text(dashboard.hasSynced ? 'Live sync is on' : 'Not synced yet', style: _title),
+                            subtitle: Text(
+                              dashboard.hasSynced
+                                  ? 'New bank SMS are saved the moment they arrive.'
+                                  : 'Read your bank SMS once from the Home tab to start.',
+                              style: _subtitle,
+                            ),
+                          ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const _RowIcon(Icons.history_rounded),
+                            title: const Text('Last checked', style: _title),
+                            subtitle: Text(lastRun == null ? 'Never' : timeAgo(lastRun), style: _subtitle),
+                            trailing: TextButton(
+                              onPressed: dashboard.syncing ? null : () => _reread(settings.lookbackDays),
+                              child: const Text('Read again'),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text('How far back the first read goes', style: _subtitle),
+                          const SizedBox(height: 8),
+                          SegmentedButton<int>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(value: 30, label: Text('30 d')),
+                              ButtonSegment(value: 90, label: Text('3 mo')),
+                              ButtonSegment(value: 180, label: Text('6 mo')),
+                              ButtonSegment(value: 365, label: Text('1 yr')),
+                            ],
+                            selected: {settings.lookbackDays},
+                            onSelectionChanged: (s) => settings.setLookbackDays(s.first),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const InfoNote(
+                      icon: Icons.privacy_tip_outlined,
+                      text: 'Only SMS from bank and UPI senders that mention an amount leave your phone. '
+                          'Personal messages and OTPs are never uploaded.',
+                    ),
+                    const SizedBox(height: 24),
+                    AppCard(
+                      onTap: _signOut,
+                      child: const Row(
+                        children: [
+                          Icon(Icons.logout_rounded, color: AppColors.error),
+                          SizedBox(width: 14),
+                          Text(
+                            'Sign out',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.error),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            BusyButton(label: 'Save', busy: _busy, onPressed: _save),
-            const Divider(height: 40),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.fingerprint),
-              title: const Text('Unlock with fingerprint or face'),
-              subtitle: Text(_canUseBiometrics || auth.biometricOn
-                  ? 'Asked each time you open the app'
-                  : 'Set up a fingerprint or face in your phone settings first'),
-              value: auth.biometricOn,
-              onChanged: _busy || !(_canUseBiometrics || auth.biometricOn) ? null : _setBiometric,
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.logout),
-              title: const Text('Sign out'),
-              onTap: _busy ? null : _signOut,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+const _title = TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary);
+const _subtitle = TextStyle(fontSize: 12, color: AppColors.textSecondary);
+
+class _RowIcon extends StatelessWidget {
+  const _RowIcon(this.icon);
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: AppColors.mintSoft, borderRadius: BorderRadius.circular(12)),
+        child: Icon(icon, color: AppColors.primaryDark, size: 20),
+      );
 }

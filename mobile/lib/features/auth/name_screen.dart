@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/http_transport.dart';
-import '../../widgets/busy_button.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/responsive.dart';
+import '../../ui/widgets/brand.dart';
+import '../../ui/widgets/buttons.dart';
+import '../../ui/widgets/surfaces.dart';
 import 'auth_controller.dart';
 
-/// Shown once, right after the first sign-in, until the account has a name.
+/// Shown once, right after the first sign-in, until the account has a name
+/// (Figma "04 · Your name").
 class NameScreen extends StatefulWidget {
   const NameScreen({super.key});
 
@@ -50,54 +55,54 @@ class _NameScreenState extends State<NameScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final auth = context.read<AuthController>();
+    final short = MediaQuery.sizeOf(context).height < 640;
 
     return Scaffold(
-      appBar: AppBar(
-        actions: [
-          TextButton(onPressed: _busy ? null : auth.signOut, child: const Text('Sign out')),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      body: DecoratedPage(
+        child: SafeArea(
+          child: Form(
+            key: _form,
+            child: ScrollWithFooter(
+              content: [
+                Row(
                   children: [
-                    Icon(Icons.waving_hand_outlined, size: 48, color: theme.colorScheme.primary),
-                    const SizedBox(height: 16),
-                    Text('Welcome!', style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: 8),
-                    const Text('What should we call you? You can change this later in your profile.'),
-                    const SizedBox(height: 24),
-                    TextFormField(
-                      controller: _name,
-                      autofocus: true,
-                      enabled: !_busy,
-                      textCapitalization: TextCapitalization.words,
-                      autofillHints: const [AutofillHints.name],
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _save(),
-                      decoration: InputDecoration(
-                        labelText: 'Your name',
-                        prefixIcon: const Icon(Icons.person_outline),
-                        errorText: _error,
-                        errorMaxLines: 3,
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: _check,
-                    ),
-                    const SizedBox(height: 24),
-                    BusyButton(label: 'Continue', busy: _busy, onPressed: _save),
+                    TextButton(onPressed: _busy ? null : auth.signOut, child: const Text('Sign out')),
+                    const Spacer(),
+                    const AppIconTile(size: 36),
                   ],
                 ),
-              ),
+                SizedBox(height: short ? 20 : 36),
+                const Align(alignment: Alignment.centerLeft, child: IconBadge(Icons.person_outline_rounded)),
+                const SizedBox(height: 20),
+                const PageHeading(
+                  title: 'What should we\ncall you?',
+                  subtitle: Text('This shows on your profile. You can change it any time.'),
+                ),
+                const SizedBox(height: 28),
+                const FieldLabel('Full name'),
+                TextFormField(
+                  key: const Key('name'),
+                  controller: _name,
+                  autofocus: true,
+                  enabled: !_busy,
+                  maxLength: 100,
+                  textCapitalization: TextCapitalization.words,
+                  autofillHints: const [AutofillHints.name],
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _save(),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. Asha Patel',
+                    counterText: '',
+                    prefixIcon: const Icon(Icons.person_outline_rounded, color: AppColors.primary),
+                    errorText: _error,
+                    errorMaxLines: 3,
+                  ),
+                  validator: _check,
+                ),
+              ],
+              footer: [PrimaryButton(label: 'Get started', busy: _busy, onPressed: _save)],
             ),
           ),
         ),

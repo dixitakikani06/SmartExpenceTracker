@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
     public DbSet<RawSms> RawSms => Set<RawSms>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<MerchantCategoryRule> MerchantCategoryRules => Set<MerchantCategoryRule>();
+    public DbSet<MerchantAlias> MerchantAliases => Set<MerchantAlias>();
 
     // EF evaluates this for every query, so it must be a member of the context.
     private Guid? CurrentUserId => currentUser.Id;
@@ -126,6 +127,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser c
             e.Property(x => x.MatchKey).HasMaxLength(100).IsRequired();
             e.Property(x => x.Category).HasMaxLength(50).IsRequired();
             e.HasIndex(x => new { x.UserId, x.MatchKey }).IsUnique();
+            OwnedByUser(e);
+        });
+
+        b.Entity<MerchantAlias>(e =>
+        {
+            e.ToTable("MerchantAliases");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.VpaKey).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasIndex(x => new { x.UserId, x.VpaKey }).IsUnique();
             OwnedByUser(e);
         });
     }

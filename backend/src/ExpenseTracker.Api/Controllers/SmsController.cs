@@ -1,6 +1,6 @@
 using ExpenseTracker.Api.Setup;
 using ExpenseTracker.Core.Contracts;
-using ExpenseTracker.Infrastructure.Services;
+using ExpenseTracker.Core.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;

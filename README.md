@@ -20,7 +20,7 @@ them (DMart → Groceries, Swiggy → Food & Dining, …) and shows a monthly da
 
 | Path | What |
 |---|---|
-| `backend/src/ExpenseTracker.Core` | Domain, SMS parser, categorizer, API contracts, interfaces (`ISmsSender`, `ICurrentUser`, …). No DB or web code. |
+| `backend/src/ExpenseTracker.Core` | Domain, SMS parser, categorizer, API contracts, the service interfaces the API calls (`Services/`) and the ports they use (`Abstractions/`: `ISmsSender`, `ICurrentUser`, …). No DB or web code. |
 | `backend/src/ExpenseTracker.Infrastructure` | EF Core `AppDbContext`, migrations, and the services: `Auth/`, `Users/`, `Sms/`, `Services/`. |
 | `backend/src/ExpenseTracker.Api` | Controllers, JWT, rate limits, startup (`Setup/`). |
 | `backend/tests/ExpenseTracker.Tests` | Parser tests, and `Api/` tests that run the real API on a temporary LocalDB database. |
@@ -32,9 +32,14 @@ Needs the .NET 10 SDK and SQL Server LocalDB (comes with Visual Studio / SSMS).
 
 ```powershell
 cd backend
-# Run so the phone can reach it over Wi-Fi (creates or updates the database by itself)
-dotnet run --project src/ExpenseTracker.Api --launch-profile lan
+# Listens on every network card (port 5092), so the phone can reach it over Wi-Fi.
+# Creates or updates the database by itself.
+dotnet run --project src/ExpenseTracker.Api
 ```
+
+Check it from the PC with `http://192.168.1.88:5092/health` (your IP, not `localhost`), then from the
+phone's browser. If the PC works but the phone times out, the Wi-Fi keeps devices apart (common on office
+networks): connect the phone by USB and use `adb reverse` (see below).
 
 In Development no SMS is sent: the code is written to the API log and filled in by the app.
 
@@ -61,7 +66,7 @@ Find your PC's Wi-Fi IP with `ipconfig` (e.g. `192.168.1.10`).
 | GET | `/api/v1/dashboard/monthly?year=&month=` | Totals, category split, daily spend, top merchants, recent. |
 | GET | `/api/v1/dashboard/trend?months=6` | Spent / received per month. |
 | GET | `/api/v1/transactions` | Paged list; filters `from,to,type,category,search`. |
-| PATCH | `/api/v1/transactions/{id}` | Change category / note; `applyToMerchant` remembers it. |
+| PATCH | `/api/v1/transactions/{id}` | Change title (`merchant`) / category / note; `applyToMerchant` (default on) remembers them for the merchant / UPI ID. |
 | GET | `/api/v1/categories` | Category list. |
 | GET | `/health` | Open. Liveness. |
 
@@ -72,14 +77,30 @@ Samples: `backend/src/ExpenseTracker.Api/ExpenseTracker.Api.http`. OpenAPI JSON 
 ```powershell
 cd mobile
 # The server address is set in lib/core/api_constants.dart (ApiConstants.current = dev or prod).
-# dev: your PC on the same Wi-Fi. Run the API with: dotnet run --launch-profile lan
+# dev: your PC on the same Wi-Fi (devBaseUrl). Another address without editing code:
+#   emulator:  flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5092
+#   USB cable: adb reverse tcp:5092 tcp:5092
+#              flutter run --dart-define=API_BASE_URL=http://localhost:5092
 flutter build apk --release -P allowHttp=true
 # prod: set prodBaseUrl, switch ApiConstants.current to Environment.prod, then (HTTPS only)
 flutter build apk --release
 # APK: mobile\build\app\outputs\flutter-apk\app-release.apk
 ```
 
-Sign in → **Dashboard** → sync button → allow SMS permission.
+Sign in → **Home** → "Read my bank SMS" → allow the SMS permissions (read + receive).
+
+**How SMS get into the database**
+
+* **Once**: the first read uploads the bank SMS of the chosen period (Profile → SMS sync, default 3 months).
+  They are stored in SQL Server, so the inbox is never read in full again.
+* **Real time**: after that, each bank SMS is saved the moment it arrives (`SmsReceiver.kt`).
+  With the app open, Home updates and shows "Saved ₹X · name". With the app closed, a WorkManager job
+  starts a headless Flutter engine (`lib/background_main.dart`), uploads the SMS, and retries with
+  back-off when the phone is offline.
+* **Catch-up**: opening the app reads only SMS newer than the last ones read, in case any were missed.
+* **Names**: a payment the SMS did not name shows "Add a name". Tap it, type the name, Save: the
+  transaction is updated in the database (`PATCH /api/v1/transactions/{id}`), and with "Use for every
+  payment to this UPI ID" switched on, past and future payments to that UPI ID get the name too.
 If Gradle crashes with "insufficient memory", lower `-Xmx8G` in `mobile/android/gradle.properties`.
 
 ## 3. Go to production
@@ -122,6 +143,9 @@ on the server, not in `appsettings.json`:
   Credit-card bill payments are excluded from totals because the card spends are already counted.
 * **Learning**: change a transaction's category in the app and, with "Always use this for this merchant",
   the rule is saved and applied to that merchant's past and future transactions.
+* **Names**: give a transaction a title and, if it has a UPI ID, the name is remembered for that UPI ID:
+  its other transactions still showing the old (or no) name get it too, and new SMS from that UPI ID arrive
+  with the name, so a category rule saved for the name applies to them at once.
 * Months and days are computed in IST (`Reporting:TimeZone` in `appsettings.json`).
 
 ## Next steps (not built yet)
@@ -130,8 +154,7 @@ on the server, not in `appsettings.json`:
 2. **Push notifications** with Firebase Cloud Messaging.
 3. **AI categorization** for what stays *Other*: send merchant + UPI ID (never the full SMS) to an LLM,
    store the result with `CategorySource = Ai`. Plug in as another `ITransactionCategorizer`.
-4. **Automatic background sync** (WorkManager) instead of the sync button.
-5. **Budgets** per category with alerts.
+4. **Budgets** per category with alerts.
 
-> Google Play only allows `READ_SMS` for default SMS apps and a few approved uses, so check its SMS policy
+> Google Play only allows `READ_SMS` / `RECEIVE_SMS` for default SMS apps and a few approved uses, so check its SMS policy
 > before planning a Play Store release. Side-loading the APK is not affected.

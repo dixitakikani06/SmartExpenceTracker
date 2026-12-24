@@ -1,0 +1,33 @@
+# Builds the API in backend/ and deploys it to the Azure Web App "financetrackingapps".
+# Runs on every push to main that changes backend/, or by hand from the Actions tab.
+# Needs the repository secret AZURE_WEBAPP_PUBLISH_PROFILE (the Web App's publish profile file).
+name: Deploy API to Azure
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/deploy-api.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        run: dotnet publish backend/src/ExpenseTracker.Api --configuration Release --output ${{ runner.temp }}/api
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: financetrackingapps
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ${{ runner.temp }}/api

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
@@ -10,45 +9,61 @@ String moneyExact(double v) => _inrExact.format(v);
 String moneyCompact(double v) => _compact.format(v);
 
 String monthLabel(int year, int month) => DateFormat('MMMM yyyy').format(DateTime(year, month));
+String monthName(int year, int month) => DateFormat('MMMM').format(DateTime(year, month));
 String shortMonth(int year, int month) => DateFormat('MMM').format(DateTime(year, month));
 String dayTime(DateTime d) => DateFormat('d MMM, h:mm a').format(d);
-String dayLabel(DateTime d) => DateFormat('EEE, d MMM').format(d);
+String timeOfDay(DateTime d) => DateFormat('h:mm a').format(d);
 
-class CategoryStyle {
-  const CategoryStyle(this.icon, this.color);
-  final IconData icon;
-  final Color color;
+/// "Today", "Yesterday" or "Mon, 21 Dec".
+String dayLabel(DateTime d, {DateTime? now}) {
+  final today = _dateOnly(now ?? DateTime.now());
+  final day = _dateOnly(d);
+  final diff = today.difference(day).inDays;
+  if (diff == 0) return 'Today';
+  if (diff == 1) return 'Yesterday';
+  return DateFormat('EEE, d MMM').format(d);
 }
 
-const _styles = <String, CategoryStyle>{
-  'Groceries': CategoryStyle(Icons.local_grocery_store_outlined, Color(0xFF2E7D32)),
-  'Food & Dining': CategoryStyle(Icons.restaurant_outlined, Color(0xFFE65100)),
-  'Shopping': CategoryStyle(Icons.shopping_bag_outlined, Color(0xFF6A1B9A)),
-  'Transport': CategoryStyle(Icons.directions_car_outlined, Color(0xFF1565C0)),
-  'Fuel': CategoryStyle(Icons.local_gas_station_outlined, Color(0xFF4E342E)),
-  'Bills & Utilities': CategoryStyle(Icons.receipt_long_outlined, Color(0xFF00838F)),
-  'Mobile & Internet': CategoryStyle(Icons.wifi_outlined, Color(0xFF0277BD)),
-  'Entertainment': CategoryStyle(Icons.movie_outlined, Color(0xFFC2185B)),
-  'Health': CategoryStyle(Icons.local_hospital_outlined, Color(0xFFD32F2F)),
-  'Education': CategoryStyle(Icons.school_outlined, Color(0xFF3949AB)),
-  'Rent': CategoryStyle(Icons.home_outlined, Color(0xFF5D4037)),
-  'Travel': CategoryStyle(Icons.flight_outlined, Color(0xFF00897B)),
-  'EMI & Loans': CategoryStyle(Icons.account_balance_outlined, Color(0xFF546E7A)),
-  'Investments': CategoryStyle(Icons.trending_up, Color(0xFF558B2F)),
-  'Insurance': CategoryStyle(Icons.shield_outlined, Color(0xFF283593)),
-  'Cash Withdrawal': CategoryStyle(Icons.atm_outlined, Color(0xFF795548)),
-  'Transfers': CategoryStyle(Icons.swap_horiz, Color(0xFF607D8B)),
-  'Income': CategoryStyle(Icons.payments_outlined, Color(0xFF1B5E20)),
-  'Refund': CategoryStyle(Icons.undo, Color(0xFF00695C)),
-  'Credit Card Payment': CategoryStyle(Icons.credit_card, Color(0xFF455A64)),
-  'Other': CategoryStyle(Icons.category_outlined, Color(0xFF9E9E9E)),
-};
+/// "just now", "5 min ago", "3 h ago", or a date.
+String timeAgo(DateTime d, {DateTime? now}) {
+  final diff = (now ?? DateTime.now()).difference(d);
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+  if (diff.inHours < 24) return '${diff.inHours} h ago';
+  return dayTime(d);
+}
 
-CategoryStyle categoryStyle(String category) => _styles[category] ?? _styles['Other']!;
+/// "Good morning" / "Good afternoon" / "Good evening".
+String greeting([DateTime? now]) {
+  final h = (now ?? DateTime.now()).hour;
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 /// Fallback list for when the server's category list has not loaded yet.
 const knownCategories = [
-  'Groceries', 'Food & Dining', 'Shopping', 'Transport', 'Fuel', 'Bills & Utilities', 'Mobile & Internet',
-  'Entertainment', 'Health', 'Education', 'Rent', 'Travel', 'EMI & Loans', 'Investments', 'Insurance',
-  'Cash Withdrawal', 'Transfers', 'Income', 'Refund', 'Credit Card Payment', 'Other',
+  'Groceries',
+  'Food & Dining',
+  'Shopping',
+  'Transport',
+  'Fuel',
+  'Bills & Utilities',
+  'Mobile & Internet',
+  'Entertainment',
+  'Health',
+  'Education',
+  'Rent',
+  'Travel',
+  'EMI & Loans',
+  'Investments',
+  'Insurance',
+  'Cash Withdrawal',
+  'Transfers',
+  'Income',
+  'Refund',
+  'Credit Card Payment',
+  'Other',
 ];
+
+DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);

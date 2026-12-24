@@ -1,20 +1,18 @@
+using ExpenseTracker.Core.Abstractions;
 using ExpenseTracker.Core.Categorization;
 using ExpenseTracker.Core.Contracts;
 using ExpenseTracker.Core.Domain;
+using ExpenseTracker.Core.Services;
 using ExpenseTracker.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace ExpenseTracker.Infrastructure.Services;
 
-public interface ITransactionService
-{
-    Task<PagedResult<TransactionDto>> ListAsync(TransactionQuery query, CancellationToken ct);
-    Task<TransactionDto?> GetAsync(Guid id, CancellationToken ct);
-    Task<UpdateTransactionResult?> UpdateAsync(Guid id, UpdateTransactionRequest request, CancellationToken ct);
-}
-
-public sealed class TransactionService(AppDbContext db, IOptions<ReportingOptions> options) : ITransactionService
+public sealed class TransactionService(
+    AppDbContext db,
+    IMerchantMemoryStore merchants,
+    IOptions<ReportingOptions> options) : ITransactionService
 {
     private readonly TimeZoneInfo _zone = options.Value.Zone;
 
@@ -78,11 +76,35 @@ public sealed class TransactionService(AppDbContext db, IOptions<ReportingOption
         }
 
         var now = DateTimeOffset.UtcNow;
-        var othersUpdated = 0;
+        var othersUpdated = new HashSet<Guid>();
 
         if (request.Note is not null)
         {
             t.Note = request.Note.Length == 0 ? null : request.Note;
+        }
+
+        // Renamed first, so a category chosen in the same request is remembered under the new name.
+        if (!string.IsNullOrWhiteSpace(request.Merchant))
+        {
+            var oldName = t.Merchant;
+            var name = request.Merchant.Trim();
+            t.Merchant = name;
+
+            if (request.ApplyToMerchant && t.CounterpartyVpa is not null)
+            {
+                await merchants.RememberNameAsync(t.CounterpartyVpa, name, ct);
+
+                // Only rows still showing the old or no name; ones the user named differently keep their name.
+                var unnamed = await SameMerchant(db.Transactions, t)
+                    .Where(x => x.Id != t.Id && (x.Merchant == null || x.Merchant == oldName) && x.Merchant != name)
+                    .ToListAsync(ct);
+                foreach (var other in unnamed)
+                {
+                    other.Merchant = name;
+                    other.UpdatedAt = now;
+                    othersUpdated.Add(other.Id);
+                }
+            }
         }
 
         if (request.Category is not null)
@@ -93,30 +115,25 @@ public sealed class TransactionService(AppDbContext db, IOptions<ReportingOption
             var key = MerchantKey.From(t.Merchant, t.CounterpartyVpa);
             if (request.ApplyToMerchant && key is not null)
             {
-                var rule = await db.MerchantCategoryRules.FirstOrDefaultAsync(r => r.MatchKey == key, ct);
-                if (rule is null)
-                {
-                    db.MerchantCategoryRules.Add(new MerchantCategoryRule { MatchKey = key, Category = request.Category });
-                }
-                else
-                {
-                    rule.Category = request.Category;
-                    rule.UpdatedAt = now;
-                }
+                await merchants.RememberCategoryAsync(key, request.Category, ct);
 
                 // Re-label this merchant's other transactions, except ones the user set by hand.
-                othersUpdated = await SameMerchant(db.Transactions, t)
+                var others = await SameMerchant(db.Transactions, t)
                     .Where(x => x.Id != t.Id && x.CategorySource != CategorySource.User)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(x => x.Category, request.Category)
-                        .SetProperty(x => x.CategorySource, CategorySource.UserRule)
-                        .SetProperty(x => x.UpdatedAt, now), ct);
+                    .ToListAsync(ct);
+                foreach (var other in others)
+                {
+                    other.Category = request.Category;
+                    other.CategorySource = CategorySource.UserRule;
+                    other.UpdatedAt = now;
+                    othersUpdated.Add(other.Id);
+                }
             }
         }
 
         t.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
-        return new UpdateTransactionResult(TransactionDto.From(t), othersUpdated);
+        return new UpdateTransactionResult(TransactionDto.From(t), othersUpdated.Count);
     }
 
     private static IQueryable<Transaction> SameMerchant(IQueryable<Transaction> q, Transaction t) =>
