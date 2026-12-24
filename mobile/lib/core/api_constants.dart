@@ -2,13 +2,15 @@ enum Environment { dev, prod }
 
 /// Server addresses and API paths, all in one place.
 ///
-/// To switch servers, change [current] and rebuild the app:
-///   - dev:  your PC on the same Wi-Fi. Start the API with `dotnet run --launch-profile lan`.
-///   - prod: the live server (HTTPS).
+/// Which server the app talks to is chosen when it is built:
+///   - dev (default): your PC on the same Wi-Fi. Start the API with `dotnet run`.
+///   - prod: the Azure server (HTTPS). Build with `--dart-define=APP_ENV=prod`.
 class ApiConstants {
   ApiConstants._();
 
-  static const Environment current = Environment.dev;
+  // Debug runs use dev. For the Azure server: flutter build apk --release --dart-define=APP_ENV=prod
+  static const Environment current =
+      String.fromEnvironment('APP_ENV') == 'prod' ? Environment.prod : Environment.dev;
 
   // Base URLs per environment (no trailing slash).
   // dev: this PC's IP on the local network. Check it with `ipconfig` if it changes.
@@ -19,7 +21,7 @@ class ApiConstants {
   //   USB cable:  adb reverse tcp:5092 tcp:5092
   //               flutter run --dart-define=API_BASE_URL=http://localhost:5092
   static const String devBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://192.168.1.88:5092');
-  static const String prodBaseUrl = 'https://api.yourdomain.com';
+  static const String prodBaseUrl = 'https://financetrackingapps-h6awdyh7aueph4h2.westindia-01.azurewebsites.net';
 
   static String get baseUrl => switch (current) {
         Environment.dev => devBaseUrl,

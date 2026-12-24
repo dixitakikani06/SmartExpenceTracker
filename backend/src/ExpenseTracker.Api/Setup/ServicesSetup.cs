@@ -15,7 +15,9 @@ public static class ServicesSetup
 {
     public static IServiceCollection AddExpenseServices(this IServiceCollection services, IConfiguration config)
     {
-        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(config.GetConnectionString("Default")));
+        // Retry on dropped connections: Azure SQL serverless takes a few seconds to wake from auto-pause.
+        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(config.GetConnectionString("Default"),
+            sql => sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null)));
         services.AddOptions<ReportingOptions>().BindConfiguration(ReportingOptions.Section);
 
         services.AddSingleton<ITransactionSmsParser, RegexTransactionSmsParser>();
