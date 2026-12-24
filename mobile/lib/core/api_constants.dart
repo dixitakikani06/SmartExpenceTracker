@@ -21,7 +21,7 @@ class ApiConstants {
   //   USB cable:  adb reverse tcp:5092 tcp:5092
   //               flutter run --dart-define=API_BASE_URL=http://localhost:5092
   static const String devBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://192.168.1.88:5092');
-  static const String prodBaseUrl = 'https://financetrackingapps-h6awdyh7aueph4h2.westindia-01.azurewebsites.net';
+  static const String prodBaseUrl = 'https://finacetrackingapp-e7cmdqdtcsc2dqfs.centralindia-01.azurewebsites.net';
 
   static String get baseUrl => switch (current) {
         Environment.dev => devBaseUrl,

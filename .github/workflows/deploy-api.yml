@@ -1,4 +1,4 @@
-# Builds the API in backend/ and deploys it to the Azure Web App "financetrackingapps".
+# Builds the API in backend/ and deploys it to the Azure Web App "finacetrackingapp".
 # Runs on every push to main that changes backend/, or by hand from the Actions tab.
 # Needs the repository secret AZURE_WEBAPP_PUBLISH_PROFILE (the Web App's publish profile file).
 name: Deploy API to Azure
@@ -28,6 +28,6 @@ jobs:
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@v3
         with:
-          app-name: financetrackingapps
+          app-name: finacetrackingapp
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: ${{ runner.temp }}/api
